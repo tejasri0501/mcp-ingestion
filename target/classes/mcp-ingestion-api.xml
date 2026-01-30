@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xmlns:db="http://www.mulesoft.org/schema/mule/db" xmlns:mac-inference="http://www.mulesoft.org/schema/mule/mac-inference"
+	xmlns:ms-vectors="http://www.mulesoft.org/schema/mule/ms-vectors" xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:mcp="http://www.mulesoft.org/schema/mule/mcp"
+	xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd 
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/salesforce http://www.mulesoft.org/schema/mule/salesforce/current/mule-salesforce.xsd
+http://www.mulesoft.org/schema/mule/ms-vectors http://www.mulesoft.org/schema/mule/ms-vectors/current/mule-ms-vectors.xsd
+http://www.mulesoft.org/schema/mule/mac-inference http://www.mulesoft.org/schema/mule/mac-inference/current/mule-mac-inference.xsd
+http://www.mulesoft.org/schema/mule/mcp http://www.mulesoft.org/schema/mule/mcp/current/mule-mcp.xsd
+http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+<mcp:server-config name="MCP_Server" doc:name="MCP Server" doc:id="7fbc1e14-0c00-4842-9344-36590a4381f6" serverName="broker-salesforce-mule-mcp-server" serverVersion="1.0.0" >
+		<mcp:streamable-http-server-connection listenerConfig="HTTP_Listener_config_MCP"/>
+	</mcp:server-config>
+	<http:listener-config name="HTTP_Listener_config_MCP" doc:name="HTTP Listener config" doc:id="8b7f0340-a42c-477a-9b68-8c1d23710cea" >
+		<http:listener-connection host="0.0.0.0" port="8081" />
+	</http:listener-config>
+	<db:config name="Database_Config" doc:name="Database Config" doc:id="b2768816-9e3a-4c6c-a25e-8ad2c3e046d3" >
+		<db:my-sql-connection host="r" port="3" user="r" password="r" database="r" />
+	</db:config>
+	<flow name="ingesgtion-data" doc:id="0dade9cf-622e-48b7-a77b-ed19835df3a1" >
+		<mcp:tool-listener doc:id="051c5ec5-c725-4fe5-b904-418972770295" config-ref="MCP_Server" name="ingest-network-info" doc:name="Tool Listener" >
+			<mcp:description ><![CDATA[Retrieves comprehensive broadcast schedule details including program timing, commercial breaks, segment breakdowns, and station information. This endpoint provides complete scheduling data for television, radio, cable, and streaming broadcasts. The broadcast record is uniquely identified by program name, and optionally filtered by network and date to retrieve specific scheduling information including start/end times, break details, segment timing, program descriptions, and station type classifications.
+  ]]></mcp:description>
+			<mcp:parameters-schema ><![CDATA[{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+   "properties": {
+    "network": {
+      "type": "string",
+      "description": "Broadcasting network name"
+    },
+    "log_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Date of broadcast in YYYY-MM-DD format"
+    },
+    "broadcast_start_time": {
+      "type": "string",
+      "format": "time",
+      "description": "Broadcast start time in HH:MM:SS format"
+    },
+    "broadcast_end_time": {
+      "type": "string",
+      "format": "time",
+      "description": "Broadcast end time in HH:MM:SS format"
+    },
+    "program_name": {
+      "type": "string",
+      "description": "Name of the broadcast program"
+    },
+    "break_details": {
+      "type": "string",
+      "description": "Details about commercial breaks and interruptions during the broadcast"
+    },
+    "segment_details": {
+      "type": "string",
+      "description": "Details about program segments, timing, and content breakdown"
+    },
+    "description": {
+      "type": "string",
+      "description": "General description of the broadcast program content and format"
+    },
+    "station_type": {
+      "type": "string",
+      "description": "Type of broadcasting station (Television, Radio, Cable, Streaming, etc.)"
+    }
+  },
+  "required": [
+    "network",
+    "log_date",
+    "broadcast_start_time",
+    "broadcast_end_time",
+    "program_name",
+    "station_type"
+  ]
+}]]></mcp:parameters-schema>
+			<mcp:responses >
+				<mcp:text-tool-response-content text='#[write(payload,"application/json")]' />
+			</mcp:responses>
+		</mcp:tool-listener>
+		<db:insert config-ref="Database_Config">
+    <db:sql><![CDATA[
+        INSERT INTO broadcast_schedule (
+            network, log_date, broadcast_start_time, broadcast_end_time, 
+            program_name, station_type, break_details, segment_details, description
+        ) VALUES (
+            :network, :log_date, :broadcast_start_time, :broadcast_end_time,
+            :program_name, :station_type, :break_details, :segment_details, :description
+        )
+    ]]></db:sql>
+    <db:input-parameters><![CDATA[#[%dw 2.0
+        output application/java
+        ---
+        {
+            network: payload.network,
+            log_date: payload.log_date,
+            broadcast_start_time: payload.broadcast_start_time,
+            broadcast_end_time: payload.broadcast_end_time,
+            program_name: payload.program_name,
+            station_type: payload.station_type,
+            break_details: payload.break_details,
+            segment_details: payload.segment_details,
+            description: payload.description
+        }]]]></db:input-parameters>
+</db:insert>
+		<ee:transform doc:name="Transform Message" doc:id="eaef904e-4e92-44ad-9e20-484fb2d4b69b" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</flow>
+</mule>
